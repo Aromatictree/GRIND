@@ -137,9 +137,9 @@ Nothing here leaves your PC by itself. Besides Claude's and Codex's own folders,
 
 | What | Where | How long |
 |---|---|---|
-| One small file per Claude tab: its folder, its last 30 moves (file names, short bits of commands) and the first 80 letters of your messages | `~/.claude/hud/party-window/tabs` | until the tab was quiet for 30 days |
+| One small file per Claude tab: its folder, its last 30 activity categories (not raw prompts, commands or URL arguments) | `~/.claude/hud/party-window/tabs` | until the tab was quiet for 30 days |
 | Each tab's limits and cache timer | `vitals` and `cache` beside it | the same |
-| What a tab asked you, up to 200 letters | `~/.claude/hud/needs-you` | until you answer, or 30 days |
+| A generic notice that a tab needs attention | `~/.claude/hud/needs-you` | until you answer, or 30 days |
 | Your settings, quests, loot, battle history (the last 1,200 fights), questions asked in GRIND and crew reports | `%APPDATA%/GRIND` | until you delete them |
 
 - **The 30 days** are checked each time a new Claude tab starts. If you disconnect, nothing is cleaned up any more, so delete the files yourself.
