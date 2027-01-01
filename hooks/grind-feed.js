@@ -8,8 +8,8 @@
 //   uninstall      takes only GRIND's own entries out of settings.json again (the small files below stay)
 //   forget         deletes the small files this script wrote, and nothing else
 // Files, all under ~/.claude/hud (CLAUDE_CONFIG_DIR is honoured): party-window/tabs, party-window/vitals,
-// party-window/cache and needs-you, one small file per tab. Each tab file holds its folder, its last 30 moves and the first
-// 80 letters of your last messages, so it can hold private text. It never leaves this PC, and goes after 30 quiet days.
+// party-window/cache and needs-you, one small file per tab. Each tab file holds its folder and up to 30
+// activity categories, no message bodies or command/URL arguments. It goes after 30 quiet days.
 const fs = require('fs'), { spawnSync } = require('child_process'), path = require('path'), os = require('os')
 const HOME = (process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')).replace(/\\/g, '/')
 const HUD = `${HOME}/hud`, DIR = `${HUD}/party-window`
@@ -72,23 +72,47 @@ function size(t, now) {
   if (t.calls >= 50 || t.summons >= 3 || now - t.startedAt >= 20 * 60e3) return 'boss'
   return t.calls >= 10 || t.tests >= 1 || t.summons >= 1 ? 'party' : 'solo'
 }
+const KNOWN_TOOLS = new Set(['Read','Grep','Glob','LS','WebFetch','WebSearch','ToolSearch','Edit','Write','MultiEdit','NotebookEdit','Bash','PowerShell','Task','Agent','SendMessage','ListAgents','TaskOutput','TaskStop','TodoWrite','TaskCreate','TaskUpdate'])
+const safeTool = tool => KNOWN_TOOLS.has(tool) ? tool : String(tool).startsWith('mcp__') ? 'MCP tool' : 'Tool'
+const legacyText = e => ({prompt:'Prompt submitted', tool:'Tool used', summon:'Agent summoned', return:'Agent returned', test:'Test activity', hit:'Tool failed', turn:'Victory', compact:'Rest at the save point'})[e.kind] || 'Activity'
 function describe(tool, i) {
-  i = i || {}
-  const file = i.file_path || i.notebook_path || i.path
-  if (file) return `${tool} ${path.basename(String(file))}`
-  for (const k of ['command', 'pattern', 'url', 'query']) if (i[k]) return `${tool} ${clip(i[k], 50)}`
-  return tool
+  // Arguments and even natural-language descriptions may contain secrets. Keep only the tool category.
+  return safeTool(tool)
+}
+
+// Store only a fixed label ID, never arbitrary notification or question text.
+const questionIds = new Map([["can i run the tests?", "q0"], ["which database are we migrating?", "q1"], ["should i run the tests?", "q2"], ["can i run tests?", "q3"], ["should i continue?", "q4"], ["can i proceed?", "q5"], ["should i proceed?", "q6"], ["which option do you prefer?", "q7"], ["which branch should i use?", "q8"], ["which environment should i use?", "q9"], ["which database should i use?", "q10"], ["which version should i use?", "q11"], ["do you want me to continue?", "q12"], ["should i commit these changes?", "q13"], ["can i commit these changes?", "q14"], ["should i run the build?", "q15"], ["should i apply these changes?", "q16"], ["can i install dependencies?", "q17"], ["do you want me to run the tests?", "q18"], ["should i make a backup?", "q19"]])
+function questionId(value, fallback) {
+  if (typeof value !== 'string' || value.length > 240) return fallback
+  const key = value.trim().toLowerCase()
+  if (questionIds.has(key)) return questionIds.get(key)
+  if (/\bdatabases?\b/.test(key)) return 'database'
+  if (/\btests?\b/.test(key)) return 'tests'
+  return fallback
 }
 
 function hook(ev) {
   const sid = ev.session_id, name = ev.hook_event_name, now = Date.now()
   if (!okId(sid)) return
   if (name === 'SessionStart') forget(30)
-  if (name === 'Notification') {   // Claude needs an answer from you
-    if (ev.notification_type !== 'idle_prompt') save(`${HUD}/needs-you/${sid}.json`, { src: SRC, at: now, cwd: ev.cwd, message: clip(ev.message, 200) })
+  const marker = HUD + '/needs-you/' + sid + '.json'
+  if (name === 'PreToolUse' && ev.tool_name === 'AskUserQuestion') {
+    const code = questionId(ev.tool_input?.questions?.[0]?.question, 'choice')
+    save(marker, {src:SRC, at:now, cwd:ev.cwd, code, message:'Claude needs your attention'})
+  }
+  if (name === 'Notification') {
+    if (ev.notification_type === 'idle_prompt') return
+    let code = questionId(ev.message, ev.notification_type === 'permission_prompt' ? 'permission' : '')
+    if (!code || code === 'permission') {
+      try {
+        const last = JSON.parse(fs.readFileSync(marker, 'utf8'))
+        if (last.src === SRC && now >= last.at && now - last.at < 30000 && Array.from(questionIds.values()).includes(last.code)) code = last.code
+      } catch {}
+    }
+    save(marker, {src:SRC, at:now, cwd:ev.cwd, code, message:'Claude needs your attention'})
     return
   }
-  if (['UserPromptSubmit', 'PostToolUse', 'PostToolUseFailure', 'Stop'].includes(name)) try { fs.unlinkSync(`${HUD}/needs-you/${sid}.json`) } catch {}
+  if (['SessionStart', 'UserPromptSubmit', 'PostToolUse', 'PostToolUseFailure', 'Stop'].includes(name)) try { fs.unlinkSync(`${HUD}/needs-you/${sid}.json`) } catch {}
   const file = `${DIR}/tabs/${sid}.json`
   inTurn(file, () => move(ev, file, now))
 }
@@ -98,6 +122,8 @@ function move(ev, file, now) {
   let f
   try { f = JSON.parse(fs.readFileSync(file, 'utf8')) } catch {}
   if (!f || !Array.isArray(f.events)) f = { v: 1, src: SRC, sessionId: sid, name: path.basename(cwd) || 'Claude', cwd, state: 'waiting', updatedAt: 0, turn: null, lastPromptAt: null, lastTurnEndAt: null, vitals: null, summonsOut: [], events: [], battle: {} }
+  // Old copies may have saved sensitive text. Minimize this tab when it is next updated.
+  if (f.privacy !== 2) { f.events = f.events.map(e => ({ kind: e.kind, at: e.at, by: e.by, ok: e.ok, text: legacyText(e) })); f.summonsOut = (f.summonsOut || []).map(e => ({ ally: 'Ally', task: 'Agent task', startedAt: e.startedAt })); f.privacy = 2 }
   const exp = (who, n) => { f.battle[who] = (f.battle[who] || 0) + n }
   const push = e => { f.events = [...f.events, { ...e, at: now, text: clip(e.text, 80) }].slice(-MAX_EVENTS) }
   const newTurn = () => ({ startedAt: now, calls: 0, hits: 0, tests: 0, summons: 0, size: 'solo' })
@@ -105,15 +131,15 @@ function move(ev, file, now) {
   const test = /^(Bash|PowerShell)$/.test(tool) && isTest(input.command)
   if (name === 'UserPromptSubmit') {
     f.state = 'working'; f.lastPromptAt = now; f.turn = newTurn()
-    push({ kind: 'prompt', text: ev.prompt })
+    push({ kind: 'prompt', text: 'Prompt submitted' })
   } else if (name === 'PreToolUse') {
     if (!f.turn) f.turn = newTurn()
     f.state = 'working'; f.turn.calls++
     if (tool === 'Task' || tool === 'Agent') {
-      const ally = String(input.subagent_type || 'Ally')
+      const ally = ['Explore', 'Plan', 'general-purpose'].includes(input.subagent_type) ? input.subagent_type : 'Ally'
       f.turn.summons++
-      f.summonsOut = [...(f.summonsOut || []), { ally, task: clip(input.description || input.prompt, 60), startedAt: now }]
-      push({ kind: 'summon', text: `${ally}: ${input.description || ''}`, by: 'summoner' })
+      f.summonsOut = [...(f.summonsOut || []), { ally, task: 'Agent task', startedAt: now }]
+      push({ kind: 'summon', text: 'Agent summoned', by: 'summoner' })
       exp('summoner', EXP.agentCall)
     } else if (test) {
       f.turn.tests++
@@ -132,7 +158,7 @@ function move(ev, file, now) {
       if (!failed) exp('abe', EXP.test)
     } else if (failed) {
       if (f.turn) f.turn.hits++
-      push({ kind: 'hit', text: `${tool} failed`, by: heroFor(tool) })
+      push({ kind: 'hit', text: `${safeTool(tool)} failed`, by: heroFor(tool) })
     }
   } else if (name === 'SubagentStop') {
     const back = (f.summonsOut || []).shift()
@@ -237,7 +263,7 @@ function before(s, all) {
 }
 function setup(add) {
   const file = `${HOME}/settings.json`
-  if (add && /[$`]/.test(__filename)) return console.log('GRIND\'s folder has a $ or ` in its name, which the shell would read as a command. Move GRIND to another folder, then run this again. Nothing was changed.')
+  if (add && /[$`%!"\r\n]/.test(__filename)) return console.log('GRIND\'s folder has characters that are unsafe in shell commands. Move GRIND to another folder, then run this again. Nothing was changed.')
   let s = {}, raw0 = null
   if (!fs.existsSync(HOME)) return console.log(`No Claude Code folder at ${HOME}. Start Claude Code once, then run this again.`)
   if (fs.existsSync(file)) {
