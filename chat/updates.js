@@ -12,7 +12,8 @@ const viaNode = x => /\.[cm]?js$/i.test(x || '')
 const run = (cmd, args, ms = 20000) => { const r = spawnSync(viaNode(cmd) ? process.execPath : cmd, viaNode(cmd) ? [cmd, ...args] : args, { encoding: 'utf8', windowsHide: true, timeout: ms, maxBuffer: 16e6 }); return { ok: r.status === 0, text: `${r.stdout || ''}${r.stderr || ''}`.trim() } }
 const ver = t => (String(t).match(/\d+\.\d+\.\d+/) || [''])[0]
 const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false }
-const get = async (url, as = 'json') => { const r = await fetch(url, { signal: AbortSignal.timeout(15000), headers: { 'user-agent': 'GRIND' } }); if (!r.ok) throw new Error(`${new URL(url).host} answered ${r.status}`); return r[as]() }
+const allowedEndpoints = new Set(['https://registry.npmjs.org/@anthropic-ai/claude-code/latest', 'https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md', 'https://api.github.com/repos/Aromatictree/GRIND/releases/latest'])
+const get = async (url, as = 'json') => { if (!allowedEndpoints.has(url)) throw new Error('Unexpected update endpoint'); const r = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(15000), headers: { 'user-agent': 'GRIND' } }); if (!r.ok) throw new Error(`${new URL(url).host} answered ${r.status}`); return r[as]() }
 
 if (mode === 'claude') {
   const before = ver(run(req.claude, ['--version']).text), r = run(req.claude, ['update'], 5 * 60e3), after = ver(run(req.claude, ['--version']).text)
@@ -26,7 +27,8 @@ const latest = (dir, end, depth, most) => { const all = []; const go = (d, n) =>
 const newest = (dir, end, depth = 0) => latest(dir, end, depth, 1)[0] || null
 const tail = (p, n) => { const s = fs.statSync(p).size, f = fs.openSync(p, 'r'), b = Buffer.alloc(Math.min(n, s)); fs.readSync(f, b, 0, b.length, s - b.length); fs.closeSync(f); return b.toString('utf8') }
 const head = (p, n) => { const f = fs.openSync(p, 'r'), b = Buffer.alloc(n), k = fs.readSync(f, b, 0, n, 0); fs.closeSync(f); return b.toString('utf8', 0, k) }
-const flags = (help, want) => { const no = want.filter(f => !new RegExp(`(^|[\\s,])${f.replace(/-/g, '\\-')}\\b`).test(help)); return no.length ? `it no longer lists ${no.join(', ')}` : '' }
+// CodeQL #1: parse the CLI's flag tokens once; never build a RegExp from a string.
+const flags = (help, want) => { const listed = new Set(Array.from(String(help).matchAll(/(?:^|[\s,])(--[A-Za-z0-9][A-Za-z0-9-]*)(?=$|[\s,=<\[])/g), m => m[1])); const no = want.filter(f => !listed.has(f)); return no.length ? `it no longer lists ${no.join(', ')}` : '' }
 
 ;(async () => {
   const o = { at: Date.now(), online: !!req.online, claude: {}, codex: {}, grind: { have: req.version || '' }, checks, problem: '' }
