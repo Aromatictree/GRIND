@@ -1,5 +1,13 @@
 # GRIND
 
+[Download the Windows beta and SHA-256 checksums](https://github.com/Aromatictree/GRIND/releases/latest)
+
+**Unsigned Windows beta.** Keep Windows security protections on. Try the demo before connecting an account. Review [privacy](PRIVACY.md) and [security](SECURITY.md) before enabling integrations. If upgrading from .15, older local records may still contain private excerpts.
+
+**Usage → Reset log → Full history** shows Claude and ChatGPT reset times, early refills, credit use and prior usage. Filter by provider and date range. Estimated refills and observed activity are labeled separately.
+
+Mini List shows recognized questions beside **needs you** when they fit. A short label or the original status appears otherwise. Open Claude for the full wording. Streamer mode hides previews.
+
 *Gamified Real-work Interface for Nerdy Devs*
 
 Your Claude Code tabs are an RPG party. When Claude reads a file, the archer shoots. An edit is a sword swing. A command that
@@ -28,26 +36,15 @@ of your limit is left. The code is open source.
 
 **Still being worked on:** the dice artwork, and how much memory GRIND uses.
 
-## Start
+## Which tab needs you?
 
-**Early release:** it has only been tested on one PC so far. If something breaks, please
-[report it](https://github.com/Aromatictree/GRIND/issues/new).
+In this demo, eight tabs are open. Campaign Notes has been waiting seven minutes for a reply. Mini keeps that request visible while you work in another window.
 
-1. [Download the newest version](https://github.com/Aromatictree/GRIND/releases/latest). Take **`GRIND-Setup-….exe`**: it asks for 2D, 3D or both and for
-   a folder, needs no administrator rights and goes online for nothing. Or take **the plain zip** (2D and 3D in it) and unzip the whole folder somewhere it can stay.
-2. Double-click `GRIND demo.cmd` in GRIND's folder to look around first: eight pretend tabs, some fighting and some resting. The demo reads none
-   of your files and saves nothing (Godot, the engine, keeps a small log).
-3. Double-click `Connect Claude.cmd` once (needs [Node.js](https://nodejs.org)). It backs up Claude Code's `settings.json`,
-   then adds GRIND's entries.
-4. Open a new Claude Code tab, start `GRIND.exe`, follow the short setup. It can also do step 3 for you, and it tests the
-   connection. Run it again any time: Settings > Files & tools.
+![Three Mini layouts showing the waiting tab, active tasks and resting sessions](grind_mini.png)
 
-**Windows will warn you.** GRIND isn't signed, so the first start of the installer (or of GRIND, with the zip) shows "Windows protected your PC" with an unknown publisher:
-*More info*, then *Run anyway*. The `.cmd` files can ask too. You can compare the file's SHA-256 with the one on the release page
-first. If Smart App Control is on (some newer Windows 11 PCs), Windows will most likely block GRIND, and it has no exception for
-single apps. Please don't switch that protection off just for GRIND.
+In Battles, each room represents a tab. The yellow exclamation mark points to Campaign Notes. Game Jam has 24% of its context left.
 
-You need 64-bit Windows (tested on Windows 11) and a graphics card with Vulkan. If GRIND ever stops opening after you chose the Light drawing engine in Settings, delete `%APPDATA%\GRIND\engine.cfg`. There is no Mac or Linux version. To remove it, run `Disconnect Claude.cmd` first. Then use Windows Settings > Apps > Installed apps, or with the zip delete the folder.
+![The GRIND .15 demo with eight rooms and a low-context warning on Game Jam](grind_battles.png)
 
 ## 2D and 3D
 `GRIND.exe` holds what both need; `GRIND-2D.pck` and `GRIND-3D.pck` beside it are the two parts. 2D alone saves about 11 MB. 3D alone
@@ -83,9 +80,10 @@ These ask an AI, and only when you start them:
 They run through the Claude Code and Codex tools you're signed in to. That's your plan's allowance, or your API bill if you use a key.
 
 ## What stays on your PC
+See [PRIVACY.md](PRIVACY.md) for the data and network inventory and [SECURITY.md](SECURITY.md) for private vulnerability reporting and release verification.
+
 Once connected, GRIND keeps one small file per Claude Code tab in `~/.claude/hud`: its folder, its limits, its last 30 moves
-(file names, bits of commands) and the first 80 letters of your messages. A second small file holds what a tab last asked you
-(200 letters). **That can include private text,** so don't post those files. GRIND never sends them anywhere. Files that were quiet for
+(tool categories, not raw prompts, commands, URL arguments, or notification text). A separate file marks that a tab needs your attention. **Paths, identifiers, older activity files, existing provider logs and GRIND saves can still be private.** Do not share them. GRIND's hook does not make network requests. Files that were quiet for
 30 days are deleted the next time a Claude tab starts, as long as GRIND is connected. GRIND's own saves (quests, loot, battle history, crew reports)
 are in `%APPDATA%\GRIND`.
 
@@ -122,6 +120,9 @@ sends nothing about your work. Switch it off in Settings > Files & tools: *Track
   list of changes and for a newer GRIND
 
 ## From source
+
+The release includes a separate **GRIND-2027.1.1.18-source.zip** with the exact application sources, docs, build recipe and validation workflow. Use that archive for the Windows build.
+
 Open the folder in **Godot 4.8** and press F5. `dock/build.cmd` builds the small helper that brings your real chat windows
 into the app. The Crew engine is `chat/crew.js`; it runs agents with `--restricted`, and besides `git` it only
 runs your own test command. A crew's git calls never start your project's git hooks.

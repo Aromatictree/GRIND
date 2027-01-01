@@ -669,7 +669,7 @@ func _build_ui() -> void:
 		if page == "tavern" and not mini_on:
 			tavern_view.review_add(files))
 	tavern_view.open_file.connect(func(p: String):
-		if FileAccess.file_exists(p):
+		if Cfg.local_absolute(p) and FileAccess.file_exists(p):
 			Cfg.open(p))
 
 	# Map page: one tab's lot-map ring, large, with its feed
@@ -1148,6 +1148,7 @@ func _load_tabs() -> Array:
 		# Needs you: notify.js drops a marker while a permission prompt or question waits (at > 0)
 		var nm: Variant = _read_json(home + "/hud/needs-you/" + sid + ".json")
 		tab["needsAt"] = _num(nm.get("at")) if nm is Dictionary else 0.0
+		tab["questionCode"] = nm.get("code", "") if nm is Dictionary and nm.get("src") == "grind-feed" and nm.get("code") is String else ""
 		tab["state"] = "working" if s.get("status", "") == "busy" else "waiting"
 		if tab["state"] == "waiting" and pc is Dictionary:
 			tab["cold"] = _cold_text(pc, now)
@@ -2927,12 +2928,112 @@ func _reset_log_rows() -> Array:
 	return out
 
 
+func _history_time(at: float) -> String:
+	if at <= 0:
+		return "unknown"
+	return Time.get_datetime_string_from_unix_time(int(at / 1000.0) + _local_offset_s(), true).left(16)
+
+
+func _history_text(provider: int, days: int, mode: int) -> String:
+	var now := _now_ms()
+	var entries: Array = resets.get("log", []).duplicate()
+	entries.sort_custom(func(a, b): return float(a.at) > float(b.at))
+	var lines := PackedStringArray()
+	var occasions := {}
+	var possible := 0
+	var last_credit := ""
+	var last_early := ""
+	for e in entries:
+		var k := str(e.kind)
+		var at := float(e.at)
+		var gpt := k.begins_with("gpt_")
+		if (days > 0 and at < now - days * 86400000.0) or (provider == 1 and gpt) or (provider == 2 and not gpt):
+			continue
+		var early := k.ends_with("_early")
+		var credit := k.begins_with("credit_")
+		var guess := str(e.get("how", "")) == "jump"
+		var ai := "ChatGPT" if gpt else "Claude"
+		var stamp := _history_time(at)
+		var title := "Weekly" if k.contains("wk") else "5-hour"
+		var source := "scheduled"
+		if credit:
+			title = "Credit"
+			source = "expired" if k == "credit_expired" else "marked used · " + k.trim_prefix("credit_")
+			if k != "credit_expired" and last_credit == "":
+				last_credit = stamp
+		elif early:
+			if guess:
+				possible += 1
+				source = "possible refill · percentage jump"
+			else:
+				source = "early · inferred from window"
+				occasions[ai + str(int(at / 60000.0))] = true
+				if last_early == "":
+					last_early = stamp
+		if (mode == 1 and not early) or (mode == 2 and not credit):
+			continue
+		var detail := ""
+		var used := int(e.get("used", -1))
+		if used >= 0 and used <= 100:
+			detail += "   ·   %d%% used before reset" % used
+		if e.has("seen_at"):
+			detail += "   ·   logged " + _history_time(float(e.seen_at))
+		if e.has("first_use"):
+			detail += "   ·   first activity observed " + _history_time(float(e.first_use))
+		lines.append(stamp + "    " + ai + "   /   " + title + "   /   " + source + "\n" + detail.trim_prefix("   ·   "))
+	var summary := "%d early occasions   ·   %d possible jumps   ·   Latest early %s" % [occasions.size(), possible, last_early if last_early != "" else "—"]
+	if provider != 2:
+		summary += "\nLast credit marked used   " + (last_credit if last_credit != "" else "none recorded")
+	return summary + "\n\n" + ("No matching records." if lines.is_empty() else "\n\n".join(lines))
+
+
+func _show_reset_history() -> void:
+	if Veil.on:
+		return
+	_load_resets()
+	var popup := AcceptDialog.new()
+	popup.title = "Reset history"
+	popup.get_ok_button().text = "Close"
+	add_child(popup)
+	var pane := VBoxContainer.new()
+	popup.add_child(pane)
+	var bar := HBoxContainer.new()
+	pane.add_child(bar)
+	var filters: Array[OptionButton] = []
+	for choices in [["Both providers", "Claude", "ChatGPT"], ["7 days", "30 days", "All retained"], ["All events", "Early and possible", "Credits"]]:
+		var menu := OptionButton.new()
+		for choice in choices:
+			menu.add_item(choice)
+		bar.add_child(menu)
+		filters.append(menu)
+	var note := Label.new()
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.text = "Current local offset. Same-provider early refills in the same minute count once. Percentage jumps are uncertain. Summary covers the selected provider and period. Event filter applies below."
+	pane.add_child(note)
+	var body := RichTextLabel.new()
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.selection_enabled = true
+	pane.add_child(body)
+	var update := func(_i: int):
+		body.text = _history_text(filters[0].selected, [7, 30, 0][filters[1].selected], filters[2].selected)
+		body.scroll_to_line(0)
+	for menu in filters:
+		menu.item_selected.connect(update)
+	update.call(0)
+	popup.visibility_changed.connect(func():
+		if not popup.visible:
+			popup.queue_free())
+	popup.popup_centered_clamped(Vector2i(780, 560), 0.94)
+
+
 func _usage_meta(meta: Variant) -> void:
 	var m := str(meta)
 	if m.begins_with("replay:"):
 		for r in battles.reports:
 			if m == "replay:%s:%d" % [r["sid"], int(r["start"])]:
 				_open_replay(r)
+	elif m == "history_all":
+		_show_reset_history()
 	elif m == "open_usage":
 		Cfg.open(CLAUDE_USAGE_URL)
 	elif m == "settings":
@@ -3055,8 +3156,8 @@ func _logged(kind: String, at: float) -> bool:
 ## One line in the reset log; `flash` plays the "Restored!" moment (only when it happens while the window is open).
 func _log_reset(kind: String, at: float, used: int, flash: bool) -> void:
 	_load_resets()
-	(resets["log"] as Array).append({"kind": kind, "at": at, "used": used})
-	while (resets["log"] as Array).size() > 40:
+	(resets["log"] as Array).append({"kind": kind, "at": at, "used": used, "seen_at": _now_ms()})
+	while (resets["log"] as Array).size() > 2048:
 		(resets["log"] as Array).pop_front()
 	_save_resets()
 	if flash:
@@ -3112,6 +3213,17 @@ func _track_one(key: String, pct: float, r: float, now: float) -> bool:
 			_log_reset(key, seen, int(100.0 - last), false)  # passed while the window was closed
 		resets[key + "_reset"] = r
 		changed = true
+	# A drop in the remaining allowance is evidence of activity, not a provider receipt.
+	if pct < last and pct >= 0.0 and r == seen and r > now:
+		var log_rows: Array = resets["log"]
+		for idx in range(log_rows.size() - 1, -1, -1):
+			var entry: Dictionary = log_rows[idx]
+			if str(entry.kind) not in [key, key + "_early"]:
+				continue
+			if not entry.has("first_use") and entry.has("seen_at") and absf(float(entry.at) - (r - win)) < 60000.0 and entry.get("how","") != "jump":
+				entry["first_use"] = now
+				changed = true
+			break
 	if pct != last or not resets.has(key + "_last"):
 		resets[key + "_last"] = pct
 		changed = true
@@ -3435,6 +3547,7 @@ func _make_demo() -> void:
 	# Causes table in the demo: a low-HP campfire, a needs-you "!", a fresh victory
 	demo_tabs[2]["hp"] = 24.0
 	demo_tabs[3]["needsAt"] = now - 7.0 * 60000.0
+	demo_tabs[3]["questionCode"] = "q0"
 	demo_tabs[5]["events"] = [{"at": now - 500.0, "kind": "turn", "ok": true}]
 	samples_loaded = true
 	_demo_past(names, now)

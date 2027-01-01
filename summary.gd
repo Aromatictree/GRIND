@@ -5,6 +5,7 @@ extends RefCounted
 ## [key, mark, name]. The marks are what a line must start with.
 const PARTS := [["result", "✅", "Result"], ["changed", "🔧", "Changed"], ["checked", "🔍", "Checked"], ["sent", "📬", "Sent"], ["move", "👉", "Your move"],
 	["decide", "❓", "Decide"], ["open", "🔁", "Still open"], ["waiting", "⏳", "Waiting on"], ["watch", "⚠", "Watch out"], ["ideas", "💡", "Ideas"], ["next", "⏭", "Next"]]
+const SafeCfg := preload("res://cfg.gd")
 const FILES := "png|jpe?g|gif|webp|bmp|svg|pdf|md|txt|html?|docx?|xlsx?|pptx?|csv|mp4|webm|mov|mp3|wav|zip"
 const IMAGES := ["png", "jpg", "jpeg", "webp", "bmp"]
 
@@ -41,8 +42,12 @@ static func parse(reply: String) -> Dictionary:
 
 
 static func kind_of(s: String) -> String:
-	if s.begins_with("http://") or s.begins_with("https://"):
+	if SafeCfg.web_link(s):
 		return "link"
+	if s.begins_with("res://"):
+		return "file"
+	if not SafeCfg.local_absolute(s):
+		return "blocked"
 	if DirAccess.dir_exists_absolute(s):
 		return "folder"
 	return "image" if s.get_extension().to_lower() in IMAGES else "file"
@@ -86,10 +91,12 @@ static func finds(reply: String, most := 6, bases: Array = []) -> Array:
 ## The existing file (or folder of a written link) a path means, or "".
 static func _place(raw: String, roots: Array) -> String:
 	for v in [raw, raw.uri_decode(), raw.uri_decode().get_slice("#", 0)]:
-		v = v.trim_prefix("file:///")
-		if v == "":
+		v = v.trim_prefix("file:///").replace("\\", "/")
+		if v == "" or not SafeCfg.local_ref(v):
 			continue
 		for p in ([v] if v.substr(1, 1) == ":" else roots.map(func(r): return str(r).replace("\\", "/").path_join(v))):
+			if not SafeCfg.local_absolute(p):
+				continue
 			p = p.simplify_path()
 			if FileAccess.file_exists(p) or (raw.contains("/") and p.length() > 3 and DirAccess.dir_exists_absolute(p)):
 				return p

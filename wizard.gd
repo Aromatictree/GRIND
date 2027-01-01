@@ -197,7 +197,7 @@ func _show() -> void:
 			_body.add_child(_label("Show how much of your ChatGPT limit is left? Codex goes online for this, about every five minutes.", 13, text))
 			_pick("track_codex", [["Show limits", true], ["Off", false]])
 			_body.add_child(_label("On this PC", 15, Look.col("gold"), true))
-			_body.add_child(_label("If you connect Claude on the next page, each tab's folder, limits, last 30 moves and the first 80 characters of your messages are kept here, until that tab was quiet for 30 days. Quests, loot and battle history stay until you delete them.", 13, text))
+			_body.add_child(_label("If you connect Claude on the next page, each tab's folder, limits and last 30 activity categories are kept here (not raw prompts, commands or URLs), until that tab was quiet for 30 days. Quests, loot and battle history stay until you delete them.", 13, text))
 			_body.add_child(_label("Online activity", 15, Look.col("gold"), true))
 			_body.add_child(_label("Your chats never leave this PC by themselves. GRIND goes online for the ChatGPT limits above if you leave them on, and when you send a question, start a crew or look for updates online.", 13, text))
 			_body.add_child(_label("Changing Claude Code's settings is a separate choice on the next page.", 13, dim))

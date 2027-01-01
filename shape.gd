@@ -13,7 +13,7 @@ const CACHE := {"warm": true, "expiresAt": N, "recacheIfCold": N, "hitRatio": N,
 const BOARD := {"tabs!": {"*": {"at": N, "summary": "", "next": "", "waiting": "", "dates": "", "wins": [""],
 	"main": [{"id!": "?", "name!": "?", "desc": "", "exp": "", "status": "", "waiting": "", "since": "", "files": ""}]}},
 	"completed": [{"tab": "", "id": "", "name": "", "exp": null, "date": ""}], "syncedAt": N, "next_id": N}
-const RESETS := {"log": [{"kind!": "", "at!": N, "used": N, "how": ""}], "credits": [{"id!": "", "kind!": "", "expires": ""}], "manual": {"*": N}, "early_seen": [N], "early_from": N,
+const RESETS := {"log": [{"kind!": "", "at!": N, "used": N, "how": "", "seen_at": N, "first_use": N}], "credits": [{"id!": "", "kind!": "", "expires": ""}], "manual": {"*": N}, "early_seen": [N], "early_from": N,
 	"mp_reset": N, "wk_reset": N, "gpt_mp_reset": N, "gpt_wk_reset": N, "mp_last": N, "wk_last": N, "gpt_mp_last": N, "gpt_wk_last": N}
 const ROSTER := {"exp!": {"*": N}, "seen!": {"*": {"*": N}}, "since!": ""}
 const SAMPLES := [{"at!": N, "mp!": N, "reset": ""}]

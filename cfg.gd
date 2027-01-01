@@ -82,7 +82,7 @@ const SCHEMA := [
 	["campfire", "Campfire for resting tabs", "bool", null, true],
 	["camp_sky", "Sky over the camp (follows your clock: dawn, day, dusk, stars and fireflies)", "bool", null, true],
 	["", "ChatGPT rooms", "section"],
-	["ai_rooms", "ChatGPT desktop chats as battle rooms (its Work/Codex chats; plain chats leave nothing on this PC to follow)", "bool", null, true],
+	["ai_rooms", "ChatGPT desktop chats as battle rooms (its Work/Codex chats; plain chats leave nothing on this PC to follow)", "bool", null, false],
 	["ai_rooms_min", "Keep a finished ChatGPT room for (minutes; the newest one always stays for a week)", "int", [5, 2880], 720],
 	["ai_exp", "ChatGPT's fights earn hero EXP (on since 2026-12-24)", "bool", null, true],
 	["", "Home", "section"],
@@ -114,7 +114,7 @@ const SCHEMA := [
 	["dock_browser", "Sidebar: web browsers", "bool", null, false],
 	["dock_game", "Sidebar: Godot and its games", "bool", null, false],
 	["dock_other", "Sidebar: everything else (folders, notes, Discord…)", "bool", null, false],
-	["review_auto", "Find things to review by itself (links and files named in each tab's last reply)", "bool", null, true],
+	["review_auto", "Find things to review by itself (links and files named in each tab's last reply)", "bool", null, false],
 	["", "Window", "section"],
 	["mini_turns", "Mini: change layout by itself (List, Scene, Dock in turn. Waits while you use it or have a tab pinned)", "choice", [["Off", 0], ["Every 30 seconds", 30], ["Every minute", 60], ["Every 5 minutes", 300]], 0],
 	["scene_turns", "Mini Scene: show each party in turn (tabs at work or waiting for you. Waits while you use it or have a tab pinned)", "choice", [["Off", 0], ["Every 10 seconds", 10], ["Every 20 seconds", 20], ["Every minute", 60]], 0],
@@ -144,7 +144,7 @@ const SCHEMA := [
 	["", "Add reset credits (claude.ai: Settings > Usage > Limit resets)", "credit_add", null, null],
 	["", "Data", "section"],
 	["claude_folder", "Claude folder (blank = CLAUDE_CONFIG_DIR, else ~/.claude)", "text", null, ""],
-	["track_codex", "Track ChatGPT limits (read from Codex's session logs)", "bool", null, true],
+	["track_codex", "Track ChatGPT limits (read from Codex's session logs and may ask Codex's account service)", "bool", null, false],
 	["codex_folder", "Codex folder (blank = CODEX_HOME, else ~/.codex)", "text", null, ""],
 	["quest_log_folder", "Quest Log folder (blank = Desktop/Claude/Quest Log)", "text", null, ""],
 	["handoff_folder", "Hand-off folder for Comms (blank = every project in Documents/ChatGPT)", "text", null, ""],
@@ -197,13 +197,52 @@ static func _shut(what: String, target: String) -> bool:
 	return sealed or demo and not (what == "open" and target.begins_with("https://"))
 
 
+## Deliberately local only. Reject explicit UNC/device paths, schemes, ADS and control characters.
+## This is a lexical guard; mapped drives, reparse points and document handlers still need isolation tests.
+static func local_ref(target: String) -> bool:
+	var p := target.replace("\\", "/")
+	for c in p:
+		if c.unicode_at(0) < 32:
+			return false
+	if p.begins_with("//") or p.begins_with("/"):
+		return false
+	if p.begins_with("res://") or p.begins_with("user://"):
+		return not p.substr(p.find(":") + 3).contains(":")
+	if p.contains(":"):
+		return RegEx.create_from_string("^[A-Za-z]:/[^:]*$").search(p) != null
+	return true
+
+
+static func local_absolute(target: String) -> bool:
+	return local_ref(target) and RegEx.create_from_string("^[A-Za-z]:/").search(target.replace("\\", "/")) != null
+
+
+static func web_link(target: String) -> bool:
+	if not (target.begins_with("https://") or target.begins_with("http://")) or target.contains("\\"):
+		return false
+	for c in target:
+		if c.unicode_at(0) <= 32:
+			return false
+	return not target.get_slice("://", 1).get_slice("/", 0).get_slice("?", 0).get_slice("#", 0).is_empty()
+
+
+const DOCUMENT_EXT := ["html", "htm", "md", "txt", "pdf", "docx", "xlsx", "pptx", "csv", "mp4", "webm", "mov", "mp3", "wav", "gif", "svg", "png", "jpg", "jpeg", "webp", "bmp"]
 static func open(target: String) -> void:
+	if web_link(target) or (local_absolute(target) and (DirAccess.dir_exists_absolute(target) or target.get_extension().to_lower() in DOCUMENT_EXT)):
+		if not _shut("open", target):
+			OS.shell_open(target)
+	elif local_absolute(target):
+		reveal(target)
+
+
+static func mail_subject(subject: String) -> void:
+	var target := "mailto:?subject=" + subject.uri_encode()
 	if not _shut("open", target):
 		OS.shell_open(target)
 
 
 static func reveal(path: String) -> void:
-	if not _shut("reveal", path):
+	if local_absolute(path) and not _shut("reveal", path):
 		OS.shell_show_in_file_manager(path)
 
 

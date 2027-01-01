@@ -440,7 +440,7 @@ func _file_do(p: String, id: int) -> void:
 			if not read_only:   # the file itself, the way Explorer copies it
 				Cfg.launch("powershell.exe", ["-NoProfile", "-WindowStyle", "Hidden", "-Command", "Set-Clipboard -LiteralPath '%s'" % ps_text(p)], false)
 				if id == 5:
-					Cfg.open("mailto:?subject=" + p.get_file().uri_encode())
+					Cfg.mail_subject(p.get_file())
 			_note = "Copied %s. Paste it with Ctrl+V." % p.get_file() if id == 3 else "Copied %s. Paste it into the new email with Ctrl+V." % p.get_file()
 			build()
 		4:

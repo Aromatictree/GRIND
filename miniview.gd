@@ -410,6 +410,17 @@ func _draw_strip(now: float) -> void:
 			x += 74.0
 
 
+const MINI_LABELS := {"q0": "Can I run the tests?", "q1": "Which database are we migrating?", "q2": "Should I run the tests?", "q3": "Can I run tests?", "q4": "Should I continue?", "q5": "Can I proceed?", "q6": "Should I proceed?", "q7": "Which option do you prefer?", "q8": "Which branch should I use?", "q9": "Which environment should I use?", "q10": "Which database should I use?", "q11": "Which version should I use?", "q12": "Do you want me to continue?", "q13": "Should I commit these changes?", "q14": "Can I commit these changes?", "q15": "Should I run the build?", "q16": "Should I apply these changes?", "q17": "Can I install dependencies?", "q18": "Do you want me to run the tests?", "q19": "Should I make a backup?", "permission": "Permission requested", "choice": "Choose an option", "tests": "Test decision", "database": "Database decision"}
+static func question_status(base: String, code: String, hidden: bool, font: Font, fs: int, width: float) -> String:
+	if hidden or not MINI_LABELS.has(code):
+		return base
+	var full := "needs you · " + str(MINI_LABELS[code])
+	for label in [full + " · " + base.trim_prefix("needs you "), full]:
+		if font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= width:
+			return label
+	return base
+
+
 func _draw_list(now: float) -> void:
 	var font: Font = Cfg.font()
 	var bold: Font = Cfg.bold_font()
@@ -433,9 +444,16 @@ func _draw_list(now: float) -> void:
 		if needs:
 			draw_string(bold, Vector2(13, mid + 4), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, Cfg.fs(10), Color.BLACK)
 		var name_w := (W - 28.0 - hp_area - 8.0) * 0.48
+		var status := str(st[1])
+		if needs:
+			var budget := W - hp_area - 44.0
+			var label := question_status(status, str(t.get("questionCode", "")), preload("res://veil.gd").on, font, small, budget - 72.0)
+			if label != status:
+				name_w = minf(name_w, budget - font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, small).x)
+				status = label
 		var stat_x := 28.0 + name_w + 8.0
 		draw_string(bold, Vector2(28, mid + fs * 0.36), _fit(bold, str(t.get("name", "?")), fs, name_w), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Look.col("text"))
-		draw_string(font, Vector2(stat_x, mid + small * 0.36), _fit(font, str(st[1]), small, W - hp_area - 8.0 - stat_x), HORIZONTAL_ALIGNMENT_LEFT, -1, small, light if needs else Look.dim())
+		draw_string(font, Vector2(stat_x, mid + small * 0.36), _fit(font, status, small, W - hp_area - 8.0 - stat_x), HORIZONTAL_ALIGNMENT_LEFT, -1, small, light if needs else Look.dim())
 		if t.has("hp"):
 			var hp := clampf(float(t["hp"]), 0.0, 100.0)
 			var bx := W - hp_area - 2.0

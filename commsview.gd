@@ -985,7 +985,7 @@ func set_review(found: Array) -> void:
 		var old := (Time.get_unix_time_from_system() - 7.0 * 86400.0) * 1000.0
 		review["kept"] = kept.filter(func(k): return float(k.get("at", 0.0)) > old).slice(0, 80)
 		_save_review()
-	_found = (review.get("kept", []) as Array).filter(func(k): return str(k["it"]).begins_with("http") or FileAccess.file_exists(k["it"]) or DirAccess.dir_exists_absolute(k["it"]))
+	_found = (review.get("kept", []) as Array).filter(func(k): return Cfg.web_link(str(k["it"])) or (Cfg.local_absolute(str(k["it"])) and (FileAccess.file_exists(k["it"]) or DirAccess.dir_exists_absolute(k["it"]))))
 	_fill_review()
 
 
@@ -1001,7 +1001,7 @@ func review_add(items: Array) -> int:
 	var n := 0
 	for raw in items:
 		var s := _clean(str(raw))
-		if s.contains("\n") or not (Summary.kind_of(s) == "link" or FileAccess.file_exists(s) or (s.length() > 3 and DirAccess.dir_exists_absolute(s))):
+		if s.contains("\n") or not (Cfg.web_link(s) or (Cfg.local_absolute(s) and (FileAccess.file_exists(s) or (s.length() > 3 and DirAccess.dir_exists_absolute(s))))):
 			continue
 		n += 1
 		(review["done"] as Dictionary).erase(s)
@@ -1038,7 +1038,7 @@ func review_items() -> Array:
 	var out: Array = []
 	var seen := {}
 	for x in (review["mine"] as Array) + _found:
-		if seen.has(x["it"]) or (review["done"] as Dictionary).has(x["it"]):
+		if not (Cfg.web_link(str(x["it"])) or Cfg.local_absolute(str(x["it"])) or str(x["it"]) == "res://guide/GRIND guide.md") or seen.has(x["it"]) or (review["done"] as Dictionary).has(x["it"]):
 			continue
 		seen[x["it"]] = true
 		out.append(x)
@@ -1217,6 +1217,8 @@ static func can_open(it: String) -> bool:
 
 
 func _open_item(it: String, x := {}) -> void:
+	if not (Cfg.web_link(it) or Cfg.local_absolute(it) or it == "res://guide/GRIND guide.md"):
+		return
 	if Doc.can_read(it):
 		read(x if not x.is_empty() else {"it": it})
 		return

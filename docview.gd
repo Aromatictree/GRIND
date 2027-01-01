@@ -259,9 +259,13 @@ static func resolve(link: String, file: String, cwd: String) -> String:
 	if env and OS.get_environment(env.get_string(1)) != "":
 		s = OS.get_environment(env.get_string(1)).replace("\\", "/") + s.substr(env.get_end())
 	for v in [s, s.uri_decode(), s.get_slice("#", 0).uri_decode(), s.get_slice(" \"", 0).uri_decode()]:
+		if not Cfg.local_ref(v):
+			continue
 		for p in ([v] if v.substr(1, 1) == ":" else [file.get_base_dir().path_join(v), cwd.path_join(v)] if cwd != "" else [file.get_base_dir().path_join(v)]):
+			if not (Cfg.local_absolute(p) or (Cfg.local_ref(p) and p.begins_with("res://"))):
+				continue
 			p = p.simplify_path()
-			if v != "" and (FileAccess.file_exists(p) or DirAccess.dir_exists_absolute(p)):
+			if v != "" and Cfg.local_ref(v) and (Cfg.local_absolute(p) or p.begins_with("res://")) and (FileAccess.file_exists(p) or DirAccess.dir_exists_absolute(p)):
 				return p
 	return ""
 
@@ -275,7 +279,7 @@ static func pictures(dir: String) -> Array:
 
 
 static func can_read(it: String) -> bool:
-	return not it.begins_with("http") and (it.get_extension().to_lower() in PICS or Plate.is_text(it) or DirAccess.dir_exists_absolute(it))
+	return (Cfg.local_absolute(it) or it.begins_with("res://")) and (it.get_extension().to_lower() in PICS or Plate.is_text(it) or DirAccess.dir_exists_absolute(it))
 
 
 ## Which buttons a table's rows get: "test", "pick" or "".

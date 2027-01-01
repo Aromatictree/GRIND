@@ -545,8 +545,12 @@ func _draw_log(r: Rect2) -> float:
 	var lh := float(f) + 8.0
 	if rows.is_empty():
 		return _text_card(r, "RESET LOG", "", [["Nothing yet. Each time your 5-hour or weekly limit refills it's written down here, with how much you had used.", Look.dim()]])
-	r.size.y = float(Cfg.fs(14)) + 30.0 + lh * rows.size() + 4.0
-	var y := _card(r, "RESET LOG", "newest first", _head, _font)
+	r.size.y = float(Cfg.fs(14)) + 30.0 + lh * rows.size() + 4.0 + lh + 8.0
+	var y := _card(r, "RESET LOG", "", _head, _font)
+	var label := "Full history"
+	var width := _font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, f).x
+	_chip(Vector2(r.end.x - width - 34.0, y), label, ["meta", "history_all"], _font, f, Look.col("gold"))
+	y += lh + 8.0
 	var tw := _font.get_string_size("Wed 12:00 PM   ", HORIZONTAL_ALIGNMENT_LEFT, -1, f).x
 	for row in rows:
 		draw_string(_font, Vector2(r.position.x + 14, y + f), str(row.get("when", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, f, Look.dim())
